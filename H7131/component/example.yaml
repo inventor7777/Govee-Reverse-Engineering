@@ -1,0 +1,248 @@
+# Board: Generic - RTL8720CF (2M/896k)
+# Definition: definitions/boards/generic-rtl8720cf-2mb-896k/manifest.yaml
+
+esphome:
+  project:
+    name: "Govee.H7131"
+    version: ""
+  name: govee-h7131
+  friendly_name: Govee H7131
+  platformio_options:
+    board_flash.ota1: "0x00C000+0xE0000"
+    board_flash.ota2: "0x0EC000+0xE0000"
+
+rtl87xx:
+  board: generic-rtl8720cf-2mb-896k
+
+logger:
+  baud_rate: 115200
+  level: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: Components/govee/heater/components
+    components: [govee_heater]
+
+packages:
+  basics: !include {file: ESPHomePackages/basics.yaml, vars: {target_platform: rtl87xx}}
+  uart_addons: !include
+    file: ESPHomePackages/uart-addons.yaml
+    vars:
+      uart_id: heater_uart
+
+uart:
+  id: heater_uart
+  tx_pin: PA14
+  rx_pin: PA13
+  baud_rate: 9600
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+  rx_buffer_size: 256
+
+govee_heater:
+  model: H7131
+  id: heater
+  uart_id: heater_uart
+
+climate:
+  - platform: thermostat
+    id: heater_thermostat
+    name: Thermostat Engine
+    internal: true
+    sensor: heater_temperature
+    visual:
+      min_temperature: 5
+      max_temperature: 30
+      temperature_step: 1
+    heat_deadband: 0.5
+    heat_overrun: 0.0
+    min_heating_off_time: 30s
+    min_heating_run_time: 30s
+    cool_deadband: 0.5
+    cool_overrun: 0.0
+    min_cooling_off_time: 30s
+    min_cooling_run_time: 30s
+    set_point_minimum_differential: 1
+    min_idle_time: 30s
+    startup_delay: true
+    on_boot_restore_from: memory
+    default_preset: Home
+    preset:
+      - name: Home
+        default_target_temperature_low: 20
+        default_target_temperature_high: 25
+        mode: 'OFF'
+    heat_action:
+      - lambda: id(heater).thermostat_heat();
+    cool_action:
+      - lambda: id(heater).thermostat_fan();
+    heat_cool_mode: true
+    idle_action:
+      - lambda: id(heater).thermostat_stop();
+    off_mode:
+      - lambda: id(heater).thermostat_stop();
+  - platform: govee_heater
+    id: heater_climate
+    name: None
+    thermostat_id: heater_thermostat
+    auto_mode_output: !lambda |-
+      static uint8_t level = 0;
+      static uint32_t changed_at = 0;
+      if (!heating || !std::isfinite(target) || !std::isfinite(current)) {
+        level = 0;
+        return 0;
+      }
+      const size_t response = id(heater_auto_response).active_index().value_or(1);
+      if (response > 3) { level = 0; return 0; }
+      const float medium[] = {2.0f, 1.0f, 0.75f, 0.5f};
+      const float high[] = {4.0f, 3.0f, 2.0f, 1.0f};
+      const float gap = target - current;
+      uint8_t next = gap > high[response] ? 3 : gap > medium[response] ? 2 : 1;
+      // Retain the current stage until the gap drops 0.25 C below its threshold.
+      if (level == 3 && gap >= high[response] - 0.25f) next = 3;
+      else if (level >= 2 && gap >= medium[response] - 0.25f && next < 2) next = 2;
+      const uint32_t now = millis();
+      if (!level || (next != level && uint32_t(now - changed_at) >= 30000)) {
+        level = next;
+        changed_at = now;
+      }
+      return level;
+
+output:
+  - platform: libretiny_pwm
+    id: night_light_red
+    pin: PA2
+    frequency: 25kHz
+  - platform: libretiny_pwm
+    id: night_light_green
+    pin: PA11
+    frequency: 25kHz
+  - platform: libretiny_pwm
+    id: night_light_blue
+    pin: PA3
+    frequency: 25kHz
+
+light:
+  - platform: rgb
+    name: Night Light
+    id: night_light
+    red: night_light_red
+    green: night_light_green
+    blue: night_light_blue
+    restore_mode: RESTORE_DEFAULT_OFF
+    effects:
+      - pulse:
+      - random:
+
+binary_sensor:
+  - platform: template
+    id: govee_display
+    name: Display
+    icon: mdi:monitor
+    lambda: |-
+      if (!id(govee_appliance_running).has_state() ||
+          !id(govee_display_sleep).has_state() ||
+          !id(govee_display_temporarily_awake).has_state())
+        return {};
+      return id(govee_appliance_running).state &&
+             (!id(govee_display_sleep).state || id(govee_display_temporarily_awake).state);
+
+# Native selector owns response policy and persistence; the component only consumes levels.
+  - platform: govee_heater
+    display_temporarily_awake:
+      id: govee_display_temporarily_awake
+      name: Display Temporarily Awake
+    appliance_running:
+      id: govee_appliance_running
+      name: Appliance Running
+      on_release:
+        - if:
+            condition:
+              lambda: return !id(heater).stop_requested();
+            then:
+              - climate.control:
+                  id: heater_thermostat
+                  mode: 'OFF'
+    fault:
+      id: heater_fault
+      name: Control Inhibited
+      on_press:
+        - climate.control:
+            id: heater_thermostat
+            mode: 'OFF'
+    connected:
+      name: MCU Connected
+    overheat:
+      name: Overheat
+    tip_over:
+      name: Tip Over
+    sensor_fault:
+      name: Temperature Sensor Fault
+    auto_shutdown:
+      name: 24 Hour Auto Shutdown
+
+select:
+  - platform: template
+    id: heater_auto_response
+    name: Auto Temperature Response
+    entity_category: config
+    icon: mdi:thermometer-auto
+    optimistic: true
+    restore_value: true
+    initial_option: Balanced
+    options:
+      - Relaxed
+      - Balanced
+      - Responsive
+      - Aggressive
+    on_value:
+      - lambda: id(heater_climate).apply_thermostat();
+
+interval:
+  # Apply a deferred stage change even if no new temperature sample arrives.
+  - interval: 1s
+    then:
+      - lambda: id(heater_climate).apply_thermostat();
+switch:
+  - platform: govee_heater
+    child_lock:
+      name: Child Lock
+      entity_category: config
+    display_auto_off:
+      id: govee_display_sleep
+      name: Display Sleep
+      icon: mdi:monitor-off
+      entity_category: config
+
+number:
+  - platform: govee_heater
+    shutdown_timer:
+      entity_category: config
+      name: Shutdown Timer
+      mode: BOX
+
+sensor:
+  - platform: govee_heater
+    temperature:
+      id: heater_temperature
+      name: Temperature
+    warnings_raw:
+      name: Warnings Raw
+
+event:
+  - platform: govee_heater
+    panel_interaction:
+      name: Panel Interaction
+    light_button:
+      id: heater_light_button
+      name: Light Button
+      on_event:
+        - light.toggle: night_light
+
+text_sensor:
+  - platform: govee_heater
+    mcu_firmware_version:
+      name: MCU Firmware Version
+

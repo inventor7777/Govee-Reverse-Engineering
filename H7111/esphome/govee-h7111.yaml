@@ -1,0 +1,252 @@
+# Board: Generic - RTL8720CF (2M/896k)
+# Definition: definitions/boards/generic-rtl8720cf-2mb-896k/manifest.yaml
+
+esphome:
+  name: govee-h7111
+  friendly_name: Govee H7111
+  project:
+    name: Govee.H7111
+    version: ""
+  platformio_options:
+    board_flash.ota1: "0x00C000+0xE0000"
+    board_flash.ota2: "0x0EC000+0xE0000"
+
+
+rtl87xx:
+  board: generic-rtl8720cf-2mb-896k
+
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: Govee H7111 Fallback Hotspot
+    password: !secret ap_password
+
+captive_portal:
+
+logger:
+  baud_rate: 115200
+  level: DEBUG
+
+packages:
+  - !include {file: ESPHomePackages/basics.yaml, vars: {target_platform: rtl87xx}}
+  - !include ESPHomePackages/timing.yaml
+  - !include {file: ESPHomePackages/uart-addons.yaml, vars: {uart_id: fan_uart}}
+  - !include {file: ESPHomePackages/govee-mcu-recovery.yaml, vars: {govee_recovery_uart: fan_uart}}
+  - !include
+      file: ESPHomePackages/govee-network-indicator.yaml
+      vars:
+        govee_indicator_component: govee_h7111
+        govee_indicator_display: 'id(fan_display).has_state() && id(fan_display).state'
+
+external_components:
+  - source:
+      type: local
+      path: Components/govee/h7111_fan/components
+    components: [govee_h7111]
+
+uart:
+  id: fan_uart
+  tx_pin: PA14
+  rx_pin: PA13
+  baud_rate: 9600
+  rx_buffer_size: 1024
+
+govee_h7111:
+  id: fan_hub
+  uart_id: fan_uart
+  # Custom stages are Wi-Fi-side policy. Stage 3 stays active indefinitely.
+  custom_output: !lambda |-
+    const uint32_t first = uint32_t(id(custom_1_minutes).state) * 60;
+    const uint32_t second = uint32_t(id(custom_2_minutes).state) * 60;
+    const int stage = elapsed_seconds < first ? 1 : elapsed_seconds < first + second ? 2 : 3;
+    int speed;
+    bool oscillation;
+    if (stage == 1) { speed = id(custom_1_speed).state; oscillation = id(custom_1_oscillation).state; }
+    else if (stage == 2) { speed = id(custom_2_speed).state; oscillation = id(custom_2_oscillation).state; }
+    else { speed = id(custom_3_speed).state; oscillation = id(custom_3_oscillation).state; }
+    return speed | (oscillation ? 0x10 : 0);
+
+  # Fahrenheit is converted by the imported sensor; policy temperatures are Celsius.
+  auto_mode_output: !lambda |-
+    const float t = id(fan_control_temperature).state;
+    if (!std::isfinite(t)) return -1;
+    constexpr float low = 22.0f, high = 28.0f, hysteresis = 0.5f;
+    constexpr float step = (high - low) / 7.0f;
+    static int output = 0;
+    if (output == 0) {
+      if (t < low) return 0;
+      output = 1;
+    }
+    if (t < low - hysteresis) { output = 0; return 0; }
+    while (output < 8 && t >= low + output * step) ++output;
+    while (output > 1 && t < low + (output - 1) * step - hysteresis) --output;
+    return output;
+
+fan:
+  - platform: govee_h7111
+    id: tower_fan
+    name: None
+    restore_mode: RESTORE_DEFAULT_OFF
+
+switch:
+  - platform: govee_h7111
+    display_sleep:
+      id: fan_display_sleep
+      name: Display Sleep
+      restore_mode: RESTORE_DEFAULT_OFF
+
+  - platform: template
+    id: custom_1_oscillation
+    name: Custom Stage 1 Oscillation
+    icon: mdi:arrow-oscillating
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+  - platform: template
+    id: custom_2_oscillation
+    name: Custom Stage 2 Oscillation
+    icon: mdi:arrow-oscillating
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+  - platform: template
+    id: custom_3_oscillation
+    name: Custom Stage 3 Oscillation
+    icon: mdi:arrow-oscillating
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+sensor:
+  - platform: homeassistant
+    id: fan_control_temperature
+    entity_id: sensor.mb_thermo_hygro_temperature
+    name: Control Temperature
+    internal: false
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - lambda: return (x - 32.0f) * (5.0f / 9.0f);
+
+binary_sensor:
+  - platform: govee_h7111
+    connected:
+      id: govee_mcu_connected
+      name: MCU Connected
+    motor_running:
+      name: Motor Running
+    display_visible:
+      id: fan_display_raw
+      internal: true
+
+  - platform: template
+    id: fan_display
+    name: Display
+    icon: mdi:monitor
+    lambda: |-
+      if (!id(fan_display_raw).has_state()) return {};
+      return id(fan_display_raw).state && id(tower_fan).state;
+    on_state:
+      - script.execute: govee_refresh_network_indicator
+
+text_sensor:
+  - platform: govee_h7111
+    mcu_firmware_version:
+      name: MCU Firmware Version
+    mcu_hardware_version:
+      name: MCU Hardware Version
+
+event:
+  - platform: govee_h7111
+    controller_event:
+      name: Controller Event
+      disabled_by_default: true
+
+number:
+  - platform: govee_h7111
+    shutdown_timer:
+      id: fan_shutdown_timer
+      name: Shutdown Timer
+      mode: BOX
+
+  - platform: template
+    id: custom_1_speed
+    name: Custom Stage 1 Speed
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: 8
+    min_value: 1
+    max_value: 8
+    step: 1
+  - platform: template
+    id: custom_1_minutes
+    name: Custom Stage 1 Duration
+    entity_category: config
+    unit_of_measurement: min
+    mode: BOX
+    optimistic: true
+    restore_value: true
+    initial_value: 60
+    min_value: 0
+    max_value: 1440
+    step: 1
+
+  - platform: template
+    id: custom_2_speed
+    name: Custom Stage 2 Speed
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: 5
+    min_value: 1
+    max_value: 8
+    step: 1
+  - platform: template
+    id: custom_2_minutes
+    name: Custom Stage 2 Duration
+    entity_category: config
+    unit_of_measurement: min
+    mode: BOX
+    optimistic: true
+    restore_value: true
+    initial_value: 70
+    min_value: 0
+    max_value: 1440
+    step: 1
+
+  - platform: template
+    id: custom_3_speed
+    name: Custom Stage 3 Speed
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: 1
+    min_value: 1
+    max_value: 8
+    step: 1
+
+button:
+  - platform: template
+    name: Cancel Shutdown Timer
+    icon: mdi:timer-off-outline
+    entity_category: config
+    on_press:
+      - number.set:
+          id: fan_shutdown_timer
+          value: 0
+  - platform: template
+    name: Query MCU
+    entity_category: diagnostic
+    on_press:
+      - govee_h7111.query: {}
+
+api:
+  encryption:
+    key: !secret api_encryption_key

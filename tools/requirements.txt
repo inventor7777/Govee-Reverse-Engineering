@@ -1,0 +1,5 @@
+# Versions used successfully on macOS with Python 3.14; no local ESPHome build.
+ltchiptool==4.15.0
+pyserial==3.5
+aioesphomeapi==46.23.0
+capstone==5.0.9

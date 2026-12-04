@@ -1,0 +1,217 @@
+esphome:
+  project:
+    name: "Govee.H7134"
+    version: ""
+
+# Reference hardware configuration; these settings are inlined in gr-heater.yaml.
+external_components:
+  - source:
+      type: local
+      path: Components/govee/heater/components
+    components: [govee_heater]
+
+uart:
+  id: heater_uart
+  tx_pin: PA14
+  rx_pin: PA13
+  baud_rate: 9600
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+  rx_buffer_size: 256
+
+govee_heater:
+  model: H7134
+  id: heater
+  uart_id: heater_uart
+
+climate:
+  - platform: thermostat
+    id: heater_thermostat
+    name: Thermostat Engine
+    internal: true
+    sensor: heater_temperature
+    visual:
+      min_temperature: 5
+      max_temperature: 30
+      temperature_step: 1
+    heat_deadband: 0.5
+    heat_overrun: 0.0
+    min_heating_off_time: 30s
+    min_heating_run_time: 30s
+    cool_deadband: 0.5
+    cool_overrun: 0.0
+    min_cooling_off_time: 30s
+    min_cooling_run_time: 30s
+    set_point_minimum_differential: 1
+    min_idle_time: 30s
+    startup_delay: true
+    on_boot_restore_from: memory
+    default_preset: Home
+    preset:
+      - name: Home
+        default_target_temperature_low: 20
+        default_target_temperature_high: 25
+        mode: 'OFF'
+    heat_action:
+      - lambda: id(heater).thermostat_heat();
+    cool_action:
+      - lambda: id(heater).thermostat_fan();
+    heat_cool_mode: true
+    idle_action:
+      - lambda: id(heater).thermostat_stop();
+    off_mode:
+      - lambda: id(heater).thermostat_stop();
+  - platform: govee_heater
+    id: heater_climate
+    name: None
+    thermostat_id: heater_thermostat
+    auto_mode_output: !lambda |-
+      static uint8_t level = 0;
+      static uint32_t changed_at = 0;
+      if (!heating || !std::isfinite(target) || !std::isfinite(current)) {
+        level = 0;
+        return 0;
+      }
+      const size_t response = id(heater_auto_response).active_index().value_or(1);
+      if (response > 3) { level = 0; return 0; }
+      const float medium[] = {2.0f, 1.0f, 0.75f, 0.5f};
+      const float high[] = {4.0f, 3.0f, 2.0f, 1.0f};
+      const float gap = target - current;
+      uint8_t next = gap > high[response] ? 3 : gap > medium[response] ? 2 : 1;
+      // Retain the current stage until the gap drops 0.25 C below its threshold.
+      if (level == 3 && gap >= high[response] - 0.25f) next = 3;
+      else if (level >= 2 && gap >= medium[response] - 0.25f && next < 2) next = 2;
+      const uint32_t now = millis();
+      if (!level || (next != level && uint32_t(now - changed_at) >= 30000)) {
+        level = next;
+        changed_at = now;
+      }
+      return level;
+
+output:
+  - platform: libretiny_pwm
+    id: fireplace_warm
+    pin: PA3
+    frequency: 2kHz
+  - platform: libretiny_pwm
+    id: fireplace_cool
+    pin: PA4
+    frequency: 2kHz
+
+light:
+  - platform: cwww
+    name: Fireplace
+    id: fireplace
+    warm_white: fireplace_warm
+    cold_white: fireplace_cool
+    warm_white_color_temperature: 2000 K
+    cold_white_color_temperature: 2200 K
+    constant_brightness: false
+    restore_mode: RESTORE_DEFAULT_OFF
+    effects:
+      - pulse:
+      - lambda:
+          name: Dancing Flame
+          update_interval: 100ms
+          lambda: "static bool warm = false;\nstatic uint32_t changed_at = 0;\nstatic uint32_t wait_ms = 0;\nconst uint32_t now = millis();\nif (initial_run) {\n  warm = false;\n  wait_ms = 0;\n}\nif (!initial_run && uint32_t(now - changed_at) < wait_ms)\n  return;\n\nwarm = !warm;\nconst uint32_t fade_ms = 400 + random_uint32() % 1201;\nchanged_at = now;\nwait_ms = fade_ms + 800 + random_uint32() % 2201;\n\nauto call = it.make_call();\ncall.set_color_temperature(warm ? 500.0f : 1000000.0f / 2200.0f);\ncall.set_transition_length(fade_ms);\ncall.set_publish(false);\ncall.set_save(false);\ncall.perform();"
+
+# Native selector owns response policy and persistence; the component only consumes levels.
+select:
+  - platform: template
+    id: heater_auto_response
+    name: Auto Temperature Response
+    entity_category: config
+    icon: mdi:thermometer-auto
+    optimistic: true
+    restore_value: true
+    initial_option: Balanced
+    options:
+      - Relaxed
+      - Balanced
+      - Responsive
+      - Aggressive
+    on_value:
+      - lambda: id(heater_climate).apply_thermostat();
+
+interval:
+  # Apply a deferred stage change even if no new temperature sample arrives.
+  - interval: 1s
+    then:
+      - lambda: id(heater_climate).apply_thermostat();
+switch:
+  - platform: govee_heater
+    child_lock:
+      name: Child Lock
+      entity_category: config
+    display_sleep:
+      name: Display Sleep
+      entity_category: config
+
+number:
+  - platform: govee_heater
+    shutdown_timer:
+      name: Shutdown Timer
+      mode: BOX
+
+sensor:
+  - platform: govee_heater
+    temperature:
+      id: heater_temperature
+      name: Temperature
+    warnings_raw:
+      name: Warnings Raw
+
+binary_sensor:
+  - platform: govee_heater
+    display_visible:
+      name: Display
+      entity_category: config
+    appliance_running:
+      name: Appliance Running
+      on_release:
+        - if:
+            condition:
+              lambda: return !id(heater).stop_requested();
+            then:
+              - climate.control:
+                  id: heater_thermostat
+                  mode: 'OFF'
+    fault:
+      id: heater_fault
+      name: Control Inhibited
+      on_press:
+        - climate.control:
+            id: heater_thermostat
+            mode: 'OFF'
+    connected:
+      name: MCU Connected
+    overheat:
+      name: Overheat
+    tip_over:
+      name: Tip Over
+    sensor_fault:
+      name: Temperature Sensor Fault
+    auto_shutdown:
+      name: 24 Hour Auto Shutdown
+
+event:
+  - platform: govee_heater
+    light_button:
+      id: heater_light_button
+      name: Light Button
+      on_event:
+        - if:
+            condition:
+              lambda: return event_type == "toggle";
+            then:
+              - light.toggle: fireplace
+            else:
+              - if:
+                  condition:
+                    lambda: return event_type == "turn_on";
+                  then:
+                    - light.turn_on: fireplace
+                  else:
+                    - light.turn_off: fireplace
+

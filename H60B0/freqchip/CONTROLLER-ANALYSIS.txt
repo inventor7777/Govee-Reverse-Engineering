@@ -1,0 +1,196 @@
+H60B0 Uplighter — main-controller firmware analysis
+2026-11-02
+
+RESULT
+The main Freqchip FR8018HD runs Govee LightSdk/LightService/LightApp and owns
+LED rendering, motor, microphone/music effects, BLE, buttons and settings.
+The RTL8720CM Wi-Fi module sends commands to it. A replacement Wi-Fi firmware
+can retain this native engine; it does not need to generate the effects itself.
+The basic controls and the captured DIY/music formats are now mapped. This
+is not yet a claim that every app scene or advanced upload has been decoded.
+
+EVIDENCE AND REPRODUCIBILITY
+Full 1 MiB backup: h60b0-fr8018hd-full-backup-20261102.bin
+SHA256 403d3613344f38d9f83c49063a222593e4328804df1e5984b6d8efc005c40cdf
+Each 256-byte chunk matched a second read. Analysis was offline; no actuator
+commands, flash writes or erases were sent during this analysis.
+Ghidra 12.1.3, ARM:LE:32:Cortex, default compiler convention, Thumb code.
+Official SDK linker places flash at 0x01000000 and RAM at 0x20000000.
+H60B0Setup.java reconstructs startup RAM copies and seeds code. Exports include
+controller-decompiled.c, commands-decompiled.c, effects-decompiled.c and
+validation-decompiled.c, plus individual files in ghidra/functions/.
+Ghidra project archived in ghidra/H60B0-controller-project.zip. Extract into a
+path without '&' (Ghidra rejects the workspace path for its project URL).
+
+Primary image spans raw 0..0x68FFF; another image begins at 0x69000. Both
+have valid-looking headers, but the active-image selection was not traced.
+Addresses below are virtual addresses in the primary image. Automatic function
+recovery is not perfect; dispatch entries/call targets and assembly were used
+where inferred function starts were ambiguous. No original symbols/source.
+Model record at 01049730 explicitly says H60B0. Directory remains H6080 for
+continuity with the original owner-supplied name.
+
+TRANSPORT
+115200 8N1. Outer frame: 55 01 LEN_LE32 CMD PAYLOAD SUM8.
+SUM8 = sum of preceding frame bytes modulo 256. LEN is payload length.
+Wi-Fi -> controller: 83 wraps one or more 20-byte inner blocks.
+Controller -> Wi-Fi: 63 wraps inner acknowledgements, C1 carries full status.
+Inner block: header/command/data padded through byte18, byte19 = XOR(0..18).
+Read-only full-status request: 55 01 00 00 00 00 82 D8.
+Outer 81 requests device info (C0 response); CA is a controller keepalive.
+Outer 86 power, 87 global brightness, 88 global RGB/BE16 Kelvin are also present.
+UART parser 010051D8 validates frame length/checksum, resynchronizes headers,
+and times out incomplete payloads after approximately 2 seconds. 01007758
+splits 83 payloads into 20-byte commands. 010064EA checks XOR/reassembles A3.
+
+DISPATCH
+0100CEAC dispatches the main registry at 010483C4:
+33: 15 setters; AA: 22 queries; A1: 1; A3: 9 upload families; AC: 1.
+controller-inventory.json lists all 48 entries and handler addresses. Additional
+modules register callbacks elsewhere, so 48 is not a total firmware command count.
+
+THREE SECTIONS / SEGMENTS
+H60B0 board configuration at 01049954 (selected by 01013F18) specifies:
+  ring: RGBIC channel0, 8 slots, global segment bits0..7
+  projector: RGBIC channel1, 1 slot, global segment bit8
+  downlight: separate CCT channel2
+01014100 returns projector slot8; 01014134 returns ring count8;
+01013FA0 returns total RGBIC slots9. Physical clockwise segment order untested.
+
+MANUAL COMMANDS — handler 0100E9CC
+Prefixes below are inner bytes, before padding/XOR/outer framing.
+33 30 SECTION STATE: 01 projector, 02 ring, 03 downlight; STATE00 off/01 on.
+33 05 2C SECTION SUBTYPE ...:
+  01 01 R G B K_H K_L                 projector RGB/CCT
+  01 02 PERCENT                       projector brightness
+  01 03 SPEED                         motor speed
+  02 01 R G B K_H K_L MASK_LO MASK_HI  selected ring segment RGB/CCT
+  02 02 PERCENT MASK_LO MASK_HI        selected ring brightness
+  03 01 K_H K_L                       downlight CCT only
+  03 02 PERCENT                       downlight brightness
+  03 03 K_H K_L                       downlight-exclusive/full-brightness mode
+The ring mask is LITTLE-ENDIAN 16-bit, not just the FF byte visible in captures.
+FF 00 selects all 8 ring slots. Kelvin is BIG-ENDIAN 16-bit. RGB010101 is
+translated to 000000 by 0100C9A4 (also used as music's absent-background value).
+Downlight CCT commands clamp below2700 K to2700 K.
+
+Important correction: downlight subtype03 sets brightness100, enables the
+ downlight and disables ring/projector. Subtype01 just changes CCT. Both were
+ observed in the two captures, explaining their different prefixes.
+Manual configuration validation 010294E8 accepts RGBIC brightness0..100 and
+CCT0 or2000..9000 K; acceptance alone does not establish visible zero-brightness
+behavior or useful optical range. Motor setter0102B438 clamps speed to100.
+
+Additional static-only combined controls, SECTION04/05:
+  subtype01 RGB + BE16 Kelvin + LE16 mask across all9 RGBIC slots
+  subtype02 nine individual brightness bytes
+  subtype03 1-based page + four RGB triplets (three pages for9 slots)
+  subtype04 common brightness + LE16 mask
+04 also updates section power states;05 preserves section power states.
+Section power has native interlocks; do not assume all three sections can always
+be on together. Leave the original controller in charge of those constraints.
+
+GLOBAL EFFECT OWNERSHIP
+The native engine has one base mode:1 scene,3 DIY,4 music,5 manual.
+A manual color/brightness/motor command selects base5. Music/DIY selection
+selects another global base. These are not three independent native effects
+engines that ESPHome can freely run simultaneously. Combined DIY deliberately
+coordinates the ring/projector. A component should expose section controls
+while representing native effect/music ownership honestly.
+
+STATUS READBACK — 0100FA7C, 0100CAA0, 0100F2F0
+C1 starts with13 bytes (first byte0D), followed by20-byte AA blocks.
+Base bytes2/3: overall power/global brightness; byte7: native base mode;
+bytes8..10: projector RGB or zeros for CCT; bytes11..12: projector BE16 Kelvin.
+Other base identity bytes are retained without speculative labels.
+AA05 describes current scene/DIY/music/manual selection.
+AA42 data byte0 bits:80 overall power,40 ring,20 projector,10 downlight;
+then projector BE16 Kelvin, motor speed, downlight BE16 Kelvin, downlight brightness.
+In manual base5, AAA5 pages1..3 report4 slots each, brightness+R+G+B per slot;
+only one slot is used in the final page. Per-slot Kelvin is not present there.
+AA11 sleep, AA12 wake, AA23 timers and AA41 restore settings are also included.
+AAA3 is not full DIY configuration readback; this handler returns a placeholder.
+
+DIY UPLOAD — 010064EA / 0100D4F4
+First20-byte fragment: A3 00 xx N [15 logical bytes] XOR.
+Middle: A3 SEQUENCE [17 logical bytes] XOR.
+Last: A3 FF [17 logical bytes] XOR. N counts all fragments including first/last.
+First fragment byte2 is not used by this reassembler; captures use01.
+Concatenate first[4:19] + later[2:19]. First logical byte selects upload family;
+58 means DIY handler. It is NOT the saved effect ID88.
+
+Registered DIY types (table0104F4F0):
+01 Gradual,02 Breath,03 Flash,04 Rainbow,05 Colorwall,06 Flow,07 Alternate,
+08 Twilight,09 Spread,0A Colorful,0B Blink,0C Jump,0D Combination.
+Ordinary standalone logical payload:58 TYPE SUBMODE SPEED COUNT RGB-triplets.
+Twilight has two palettes and a different body; do not encode it as ordinary.
+Combination:58 0D [TYPE LENGTH BODY] [TYPE LENGTH BODY]. Ordinary track body
+is SUBMODE SPEED COUNT RGB-triplets; first track additionally ends with motor
+ direction and speed. Palettes are bounded to10 entries in firmware checks.
+
+SEA DIY CAPTURE DECODED
+Track1:Gradual,submode0,speed89,green/blue/cyan,motor direction1,speed15.
+Track2:Colorful,submode0,speed100,green/blue/cyan.
+Combination renderer0101FDF8 uses track=channel XOR1, so track1 is projector
+and track2 is ring. Direction1 -> hardware0,2 -> hardware1;3 alternates motor
+ direction every5 seconds. Physical direction labels have not been tested.
+Activation33 05 0A 62 00 sets the separate DIY tag98 (LE16). Trailing58 from
+that capture is not consumed as the tag by this handler.
+
+MUSIC — 0100DB14 / 0100E9CC
+Select33 05 13 MODE SENSITIVITY; sensitivity0..100.
+A3 logical upload41 MODE COUNT RGB-triplets, with mode-specific trailing fields.
+Firmware registry0104F58C contains9 engines:
+30 bloom;31 bright;33 dynamism;51 liuying;53 separate;72 rhythm;
+82 combiation;83 paniting_effect;FF ab_music. Spelling is firmware's own.
+Captured app Hopping=33; Stippling=83. Other app-facing names not verified.
+Hopping appends backgroundRGB + relative brightness after the palette.
+010101 background is normalized to000000. Stippling captured plain palette.
+Both captures remove exactly purple8B00FF when the app removes purple.
+82 combines tracks. FF is an advanced parameterized music path. Additional
+trailing fields in other modes need targeted tracing/captures before exposing.
+
+SCENES, SAVED FAVORITES, SCHEDULES
+33 05 04 ID_LO ID_HI selects a native scene (0100E9CC ->0102993C).
+23 legacy scene entries at0104F3DC include Gradual,Breath,Rainbow,Flash,
+Colorwall,Flow,Alternate,Twilight,Spread,Colorful,Relax,Read,Work,Illumination,
+Morning,Night,Leisure,Colorful Cloud,Moonlight,Blue Sky,Moon,Fog,White.
+This table is not the complete modern app scene catalog.
+Additional abstract scenes, mixed scenes and saved presets have separate paths.
+A301/02/0A ->0100DFD4;A35A ->0100E024;A303 graffiti ->0100DE44;
+A342 advanced music ->0100D7A0. They are not fully decoded by our utility.
+010124C8 implements AA72/73/74 favorites queries,3377 delete,3378 reorder,
+A30B uploads. Limits seen:6 scene favorites,8 color favorites.
+01012B68 loads preset data by ID from storage; ROM fallback IDs3627 and360D
+are present. Do not label those with app names without matching them first.
+33 11 sleep-countdown settings ->0100E860.
+33 12 scheduled wake settings ->0100E728.
+33 23 four timer slots ->0100E638; AA23 reads them.
+33 09 sets controller time ->0100E93C; calendar packing not yet documented.
+33 41 02 VALUE power-on behavior:0 restore,1 on,2 off; AA41 reads it.
+
+NEXT IMPLEMENTATION BOUNDARY
+Use ESPHome on Wi-Fi RTL8720CM and keep Freqchip stock. Basic section lights,
+8 ring segments,motor,global scene/music selection and captured palette/DIY
+uploads are practical. Start with captured commands and status acknowledgements;
+validate the additional static-only commands on this lamp before offering them.
+Native buttons/BLE/rendering stay on the controller. No main-controller reflash
+is needed for this design. ESPHome MCP board catalog lists
+ generic-rtl8720cm-4mb-1712k; this is NOT the CF2MiB/896KiB board used on plugs.
+A safe CM flashing plan still requires its own verified flash/layout/backup.
+
+LIMITS
+No ESPHome component or configuration was installed by this analysis. No new
+physical command tests were run. Modern abstract-scene streams, all music-mode
+extras, full schedule semantics, segment orientation and all retained-state
+behavior are not yet fully validated. The offline decoder deliberately covers
+our captured ordinary DIY tracks and music palettes, not every upload family.
+Use packet captures and Ghidra traces as separate evidence: generated decompiled
+C is an analysis aid, not an exact recovery of the original source code.
+
+
+Workspace layout updated 2026-11-03: source/scripts stay here; dumps, vendor
+tool binaries/extractions, generated disassembly/Ghidra output and inventories
+are under ../private/freqchip/. Captures/decoded reports are under ../private/.
+Original historical document is retained in private/original-files/ at the
+workspace root. Use README.md in the model directory for status.
