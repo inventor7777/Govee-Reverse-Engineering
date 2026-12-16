@@ -1,6 +1,11 @@
 H60B0 main/Bluetooth controller: Freqchip FR8018HD
 2026-11-02
 
+Shared reader: ../../tools/fr8018hd/fr8018hd.py (see its README.md).
+Use that reader for new sessions; it adds longer receive timeouts and bounded
+read retries. The probe_bootloader.py here is retained as the original tested
+H60B0 workflow and research reference.
+
 Source: official FR801xH SDK downloader, statically extracted/disassembled.
 https://github.com/qdfreqchip/FR801xH-SDK/blob/master/tools/FR8010H_Download_Tool.exe
 EXE SHA256: 84539d5ef0cd62377b4c03bd84ccedf1558580dcef9c50f5a80df937fd9cdda8

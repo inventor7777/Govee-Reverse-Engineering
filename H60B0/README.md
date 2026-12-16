@@ -6,6 +6,9 @@ Current findings, 2026-11-03.
 
 Renamed directory from H6080; vendor-query names remain unchanged as evidence.
 Realtek RTL8720CM Wi-Fi (4 MiB) plus Freqchip FR8018HD controller (1 MiB).
+Live ESPHome Telnet `flashinfo` on 2026-12-15 reported physical flash
+4194304 bytes and JEDEC ID `5E 40 16`: Zbit ZB25VQ32-family SPI NOR,
+32 Mbit / 4 MiB. The ID does not establish the exact package/revision suffix.
 Both full dumps retained and verified. ESPHome replaces Wi-Fi only; stock
 lighting/BLE controller remains. Component source and configuration documentation
 are maintained on the mounted configuration share (links below).

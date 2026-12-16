@@ -27,6 +27,11 @@ useful evidence: preserve it unless it is duplicated or demonstrably obsolete.
 
 ## Source and behavior boundaries
 
+- Avoid repetitive verification disclaimers. State behavior confirmed by firmware
+  traces directly; do not append "not verified on real hardware" to every finding.
+  Use the owner's reports and ordinary context: testing on/off through ESPHome
+  implies it was installed. Flag only specific uncertainties that materially
+  affect a conclusion or implementation, and do not repeat established caveats.
 - `/Volumes/config/esphome/Components/` is the only editable component source.
   Read the root README source map and mounted component documentation. Do not
   recreate workbench source copies or symlinks; mount the share before driver
@@ -60,6 +65,7 @@ useful evidence: preserve it unless it is duplicated or demonstrably obsolete.
 
 ## Bench serial work
 
+- `/dev/cu.usbserial-31430` is an ESP32 adapter.
 - Use **115200 baud** for device inspection, firmware dumps and flashing unless
   the user specifies otherwise. Model UART docs may list a different baud rate
   for the appliance controller bus.

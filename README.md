@@ -48,6 +48,10 @@ provenance. Raw evidence is kept byte-for-byte. The local
 Use the UART links below for frame formats, commands, status fields, and
 open questions. The H60B0 table includes the former Freqchip command reference.
 
+For stock-firmware integration work, [LAN-API.md](LAN-API.md) lists firmware-checked
+model compatibility and explains how to send the published inner commands through
+the stock LAN pass-through. H6022, H60B0 and H6057 support that path.
+
 ## Models
 
 | Model | UART | Implementation / state | Remaining limits |
@@ -58,6 +62,7 @@ open questions. The H60B0 table includes the former Freqchip command reference.
 | [H5106](H5106/README.md) | [H5106](H5106/UART.md) | UART air-quality monitor; measurements, time sync, scalar screen settings and day/night profiles; two units flashed | UART long-run reliability, ambiguous raw records, no fabricated overall display switch |
 | [H5127](H5127/README.md) | [H5127](H5127/UART.md) | Independent Hi-Link LD1125H radar and assumed NiCera NP624M-F PIR drivers | PIR exact identity/readback and Realtek PWM behavior require hardware confirmation |
 | [H5160](H5160/README.md) | [H5160](H5160/UART.md) | Three native GPIO relay channels; stock mappings traced; live peripheral YAML validates/compiles; base image flash verified | Peripheral build not uploaded/tested; physical socket order and LED colors unverified |
+| [H6022](H6022/README.md) | [H6022](H6022/UART.md) | Table lamp component: global RGB/CCT, scene/music, sleep/wake, four schedules, slap/night settings and recipe actions; serial-installed with controller feedback verified | First off/on after stock-state restore selected white; optical/schedule validation pending; segment controls excluded |
 | [H6057](H6057/README.md) | [H6057](H6057/UART.md) | Egg: Wi-Fi OTA obtained and inspected; stock retained | Complex lighting/audio/controller behavior not implemented |
 | [H60B0](H60B0/README.md) | [H60B0](H60B0/UART.md) | Uplighter: Realtek Wi-Fi + stock Freqchip controller; ESPHome flashed and updated | DreamView, controller OTA and saved panel presets excluded; detailed scene coverage in command reference |
 | [H7111](H7111/README.md) | [H7111](H7111/UART.md) | Tower fan hub/platform driver; eight speeds, patterns, oscillation, timer, Custom, YAML Auto and local schedules; MB Fan | Auto uses an HA temperature import; no direct BLE thermometer receiver |
@@ -120,6 +125,7 @@ workbench. Component suites and their fixtures live with the drivers.
 | H7123 purifier | [h7123_purifier/README.md](/Volumes/config/esphome/Components/govee/h7123_purifier/README.md) |
 | H7126 purifier | [h7126_purifier/README.md](/Volumes/config/esphome/Components/govee/h7126_purifier/README.md) |
 | H60B0 uplighter | [h60b0_uplighter/README.md](/Volumes/config/esphome/Components/govee/h60b0_uplighter/README.md) |
+| H6022 table lamp | [h6022_table_lamp/README.md](/Volumes/config/esphome/Components/govee/h6022_table_lamp/README.md) |
 | Hi-Link LD1125H radar | [hi_link_ld1125h/README.md](/Volumes/config/esphome/Components/hi_link_ld1125h/README.md) |
 | NiCera NP624M PIR | [nicera_np624m/README.md](/Volumes/config/esphome/Components/nicera_np624m/README.md) |
 | H7162 diffuser | [h7162_diffuser/README.md](/Volumes/config/esphome/Components/govee/h7162_diffuser/README.md) |
