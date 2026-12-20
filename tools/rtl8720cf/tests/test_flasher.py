@@ -84,6 +84,37 @@ def make_uf2(path, board=IMAGE["board"], layout=LAYOUT, overlap=False):
 
 
 class FlasherTest(unittest.TestCase):
+    def test_probe_mac_prefers_efuse_without_reading_flash(self):
+        rom = FakeROM()
+        with patch.object(tool, "efuse_mac", return_value="D4:AD:FC:3D:E1:69"), \
+                patch.object(rom, "memory_read", side_effect=AssertionError("Flash read")), \
+                redirect_stdout(StringIO()) as output:
+            tool.probe_mac(rom)
+        self.assertIn("Wi-Fi eFuse MAC: D4:AD:FC:3D:E1:69", output.getvalue())
+
+    def test_probe_mac_fallback_reads_only_configuration_sector(self):
+        rom = FakeROM()
+        rom.flash[0x1F2018:0x1F2029] = b"d4:ad:fc:3d:e1:69"
+        with patch.object(tool, "efuse_mac", return_value=None), \
+                patch.object(rom, "memory_read", wraps=rom.memory_read) as read, \
+                redirect_stdout(StringIO()) as output:
+            tool.probe_mac(rom)
+        read.assert_called_once_with(0x1F2000, 4096, use_flash=True, hash_check=True)
+        self.assertIn("Wi-Fi flash MAC (ASCII at 0x1F2018): D4:AD:FC:3D:E1:69", output.getvalue())
+        self.assertEqual(rom.writes, [])
+
+    def test_flash_mac_rejects_invalid_fields_and_ignores_other_identifier(self):
+        rom = FakeROM()
+        rom.flash[0x1F2000:0x1F2011] = b"D4:AD:FC:3D:E1:69"
+        for field in (b"\xff" * 17, b"00:00:00:00:00:00", b"FF:FF:FF:FF:FF:FF",
+                      b"01:AD:FC:3D:E1:69", b"D4-AD-FC-3D-E1-69"):
+            with self.subTest(field=field):
+                rom.flash[0x1F2018:0x1F2029] = field
+                self.assertIsNone(tool.flash_mac(rom))
+        with patch.object(rom, "memory_read", return_value=iter([b"short"])):
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                tool.flash_mac(rom)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

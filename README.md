@@ -62,6 +62,7 @@ the stock LAN pass-through. H6022, H60B0 and H6057 support that path.
 | [H5106](H5106/README.md) | [H5106](H5106/UART.md) | UART air-quality monitor; measurements, time sync, scalar screen settings and day/night profiles; two units flashed | UART long-run reliability, ambiguous raw records, no fabricated overall display switch |
 | [H5127](H5127/README.md) | [H5127](H5127/UART.md) | Independent Hi-Link LD1125H radar and assumed NiCera NP624M-F PIR drivers | PIR exact identity/readback and Realtek PWM behavior require hardware confirmation |
 | [H5160](H5160/README.md) | [H5160](H5160/UART.md) | Three native GPIO relay channels; stock mappings traced; live peripheral YAML validates/compiles; base image flash verified | Peripheral build not uploaded/tested; physical socket order and LED colors unverified |
+| [H601F](H601F/README.md) | Direct lighting outputs | Generic Sunmoon SM18635E driver, native RGBWW main light and 42-pixel native RMT ring; host tests and ESPHome 2026.12.1 MCP compile pass | Serial installation and optical/power acceptance pending; stock Matter OTA Requestor absent from identified constructors |
 | [H6022](H6022/README.md) | [H6022](H6022/UART.md) | Table lamp component: global RGB/CCT, scene/music, sleep/wake, four schedules, slap/night settings and recipe actions; serial-installed with controller feedback verified | First off/on after stock-state restore selected white; optical/schedule validation pending; segment controls excluded |
 | [H6057](H6057/README.md) | [H6057](H6057/UART.md) | Egg: Wi-Fi OTA obtained and inspected; stock retained | Complex lighting/audio/controller behavior not implemented |
 | [H60B0](H60B0/README.md) | [H60B0](H60B0/UART.md) | Uplighter: Realtek Wi-Fi + stock Freqchip controller; ESPHome flashed and updated | DreamView, controller OTA and saved panel presets excluded; detailed scene coverage in command reference |
@@ -130,6 +131,7 @@ workbench. Component suites and their fixtures live with the drivers.
 | NiCera NP624M PIR | [nicera_np624m/README.md](/Volumes/config/esphome/Components/nicera_np624m/README.md) |
 | H7162 diffuser | [h7162_diffuser/README.md](/Volumes/config/esphome/Components/govee/h7162_diffuser/README.md) |
 | Realtek SPI addressable LEDs | [realtek_spi_led_strip/README.md](/Volumes/config/esphome/Components/realtek_spi_led_strip/README.md) |
+| Sunmoon SM18635E LED driver | [sunmoon_sm18635e/README.md](/Volumes/config/esphome/Components/sunmoon_sm18635e/README.md) |
 
 The Govee component READMEs are user-facing configuration references. Internal
 implementation notes live in each component root's `docs/DEVELOPMENT.md`. The

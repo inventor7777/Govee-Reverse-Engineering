@@ -104,8 +104,14 @@ python "$tool" probe --port "$port"
 Checks the ROM link, chip revision and embedded-flash interface. Add `--efuse-mac`
 to the command to read the stored Wi-Fi MAC. This option
 runs ltchiptool's small RAM-only eFuse reader and reports the stored Wi-Fi MAC.
-An unprogrammed address is reported as unprogrammed, not as a usable MAC.
-This does not search vendor flash configuration for an override address.
+If eFuse is unprogrammed, it reads only the 4 KiB Govee configuration sector
+at `0x1F2000` and checks the 17-byte ASCII Wi-Fi MAC at `0x1F2018`.
+The output identifies the source; malformed, zero or multicast addresses are
+reported as missing rather than used. This shared offset is confirmed in saved
+stock dumps for H5080, H5082, H5083, H5127, H5160, H7111, H7122, H7123,
+H7126, H7131, H7134 and H7162, but is not guaranteed for other models.
+A programmed eFuse MAC takes precedence; no flash override search is performed
+in that case. MAC-only requests do not require a full flash backup.
 Neither probe mode programs flash or eFuse; RAM/register operations are used.
 
 ## Make a full backup

@@ -78,6 +78,14 @@ useful evidence: preserve it unless it is duplicated or demonstrably obsolete.
   use the model's `private/` directory for artifacts. Keep any verified
   full-flash backup from the same unit and preserve unit-specific sectors,
   configuration and calibration. Vendor OTA downloads are application images.
+- For MAC-only requests, use `tools/rtl8720cf/rtl8720cf.py probe --port PORT
+  --efuse-mac` at 115200 baud. If eFuse is unprogrammed, it automatically reads
+  only the 4 KiB configuration sector at `0x1F2000` and validates the 17-byte
+  ASCII Wi-Fi MAC at `0x1F2018`. Do not dump the whole flash to obtain a MAC.
+  This offset is confirmed in saved stock dumps for H5080, H5082, H5083,
+  H5127, H5160, H7111, H7122, H7123, H7126, H7131, H7134 and H7162;
+  it is not guaranteed for every model. The identifier at `0x1F2000` is not
+  the Wi-Fi MAC. Report a missing/invalid field instead of guessing.
 - If flashing is interrupted after a plan is saved, keep the session directory
   and resume with the same unit and UF2. Restart an interrupted standalone
   backup from the beginning. Use the guide for verification and recovery details.

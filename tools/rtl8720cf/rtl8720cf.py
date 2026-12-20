@@ -7,6 +7,7 @@ from hashlib import sha256
 from io import BytesIO
 import json
 import logging
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -194,6 +195,31 @@ def efuse_mac(rom):
     return None if mac in (b"\xff" * 6, b"\x00" * 6) else mac.hex(":").upper()
 
 
+def flash_mac(rom):
+    """Read Govee's ASCII Wi-Fi MAC, without dumping unrelated flash."""
+    sector = b"".join(rom.memory_read(0x1F2000, SECTOR_SIZE,
+                                     use_flash=True, hash_check=True))
+    if len(sector) != SECTOR_SIZE:
+        raise ValueError("Incomplete MAC configuration sector read")
+    field = sector[0x18:0x29]
+    if not re.fullmatch(rb"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", field):
+        return None
+    mac = bytes.fromhex(field.decode().replace(":", ""))
+    if mac == b"\x00" * 6 or mac[0] & 1:
+        return None
+    return mac.hex(":").upper()
+
+
+def probe_mac(rom):
+    mac = efuse_mac(rom)
+    if mac:
+        say("Wi-Fi eFuse MAC: " + mac)
+        return
+    say("Wi-Fi eFuse MAC: unprogrammed; checking Govee flash configuration")
+    mac = flash_mac(rom)
+    say("Wi-Fi flash MAC (ASCII at 0x1F2018): " + (mac or "no valid address found"))
+
+
 def save_json(path, data):
     temp = path.with_suffix(".json.tmp")
     temp.write_text(json.dumps(data, indent=2) + "\n")
@@ -351,7 +377,7 @@ def parser():
         cmd = sub.add_parser(name)
         cmd.add_argument("--port", required=True, help="Serial adapter path/name")
         if name == "probe":
-            cmd.add_argument("--efuse-mac", action="store_true", help="Run ltchiptool's RAM-only eFuse reader")
+            cmd.add_argument("--efuse-mac", action="store_true", help="Read eFuse MAC; if unprogrammed, try Govee flash MAC at 0x1F2018")
         else:
             cmd.add_argument("--output-dir", type=Path, default=Path("sessions"))
         if name == "flash":
@@ -397,7 +423,7 @@ def main(argv=None):
         say("RTL8720CF revision 3 ROM downloader confirmed")
         if args.command == "probe":
             if args.efuse_mac:
-                say("Wi-Fi eFuse MAC: " + (efuse_mac(rom) or "unprogrammed (firmware may use a flash-stored MAC)"))
+                probe_mac(rom)
             return 0
         if args.command == "backup" or args.backup:
             report["backup"] = backup(rom, session)
