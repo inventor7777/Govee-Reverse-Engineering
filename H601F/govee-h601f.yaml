@@ -1,7 +1,6 @@
 # Hardware configuration for the Govee H601F Recessed Downlight 2.
 # RGB calibration tables come from stock firmware 1.00.22.
 esphome:
-  name: govee-h601f
   min_version: 2026.12.1
   project:
     name: Govee.H601F
