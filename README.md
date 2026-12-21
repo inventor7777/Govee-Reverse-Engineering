@@ -56,22 +56,22 @@ the stock LAN pass-through. H6022, H60B0 and H6057 support that path.
 
 | Model | UART | Implementation / state | Remaining limits |
 |---|---|---|---|
-| [H5080](H5080/README.md) | [H5080](H5080/UART.md) | Single plug, native YAML; common per-outlet `govee-plug.yaml` package | No power metering |
+| [H5080](H5080/README.md) | [H5080](H5080/UART.md) | Single plug with shared relay and indicator packages | No power metering |
 | [H5082](H5082/README.md) | [H5082](H5082/UART.md) | Dual plug, native YAML with independent outlet controls | No power metering |
-| [H5083](H5083/README.md) | [H5083](H5083/UART.md) | Single plug, same behavior as H5080 with different GPIOs; serial flash verified | Physical GPIO/LED observations are distinguished from static inference |
-| [H5106](H5106/README.md) | [H5106](H5106/UART.md) | UART air-quality monitor; measurements, time sync, scalar screen settings and day/night profiles; two units flashed | UART long-run reliability, ambiguous raw records, no fabricated overall display switch |
-| [H5127](H5127/README.md) | [H5127](H5127/UART.md) | Independent Hi-Link LD1125H radar and assumed NiCera NP624M-F PIR drivers | PIR exact identity/readback and Realtek PWM behavior require hardware confirmation |
-| [H5160](H5160/README.md) | [H5160](H5160/UART.md) | Three native GPIO relay channels; stock mappings traced; live peripheral YAML validates/compiles; base image flash verified | Peripheral build not uploaded/tested; physical socket order and LED colors unverified |
-| [H601F](H601F/README.md) | Direct lighting outputs | Generic Sunmoon SM18635E driver, native RGBWW main light and 42-pixel native RMT ring; host tests and ESPHome 2026.12.1 MCP compile pass | Serial installation and optical/power acceptance pending; stock Matter OTA Requestor absent from identified constructors |
-| [H6022](H6022/README.md) | [H6022](H6022/UART.md) | Table lamp component: global RGB/CCT, scene/music, sleep/wake, four schedules, slap/night settings and recipe actions; serial-installed with controller feedback verified | First off/on after stock-state restore selected white; optical/schedule validation pending; segment controls excluded |
+| [H5083](H5083/README.md) | [H5083](H5083/UART.md) | Single plug, shared GPIO plug package; serial installed | LED colors inferred from H5080 |
+| [H5106](H5106/README.md) | [H5106](H5106/UART.md) | Temperature, humidity, PM2.5, clock and day/night display profiles | Screen mode, units and time format are write-only |
+| [H5127](H5127/README.md) | [H5127](H5127/UART.md) | Separate Hi-Link radar and NiCera PIR drivers | Exact PIR part number unknown |
+| [H5160](H5160/README.md) | [H5160](H5160/UART.md) | Three native GPIO relay channels with independent indicators | Second unit hit a flash initialization error after serial install |
+| [H601F](H601F/README.md) | Direct lighting outputs | ESP32-C3 with SM18635E main light and 42-pixel GRB ring | Initial conversion via serial |
+| [H6022](H6022/README.md) | [H6022](H6022/UART.md) | Table lamp with global RGB/CCT, scenes, music, schedules and slap activation | ESPHome component omits segment control |
 | [H6057](H6057/README.md) | [H6057](H6057/UART.md) | Egg: Wi-Fi OTA obtained and inspected; stock retained | Complex lighting/audio/controller behavior not implemented |
 | [H60B0](H60B0/README.md) | [H60B0](H60B0/UART.md) | Uplighter: Realtek Wi-Fi + stock Freqchip controller; ESPHome flashed and updated | DreamView, controller OTA and saved panel presets excluded; detailed scene coverage in command reference |
-| [H7111](H7111/README.md) | [H7111](H7111/UART.md) | Tower fan hub/platform driver; eight speeds, patterns, oscillation, timer, Custom, YAML Auto and local schedules; MB Fan | Auto uses an HA temperature import; no direct BLE thermometer receiver |
-| [H7122](H7122/README.md) | [H7122](H7122/UART.md) | Separate purifier component; controls and native timer start/cancel | Native timer preset/remaining-time field unresolved |
+| [H7111](H7111/README.md) | [H7111](H7111/UART.md) | Mini fan with eight speeds, patterns, oscillation, timer, Custom and YAML Auto | Auto uses Home Assistant temperature |
+| [H7122](H7122/README.md) | [H7122](H7122/UART.md) | Purifier with 13 Custom speeds and controller-owned Auto | Panel timer shows selected duration |
 | [H7123](H7123/README.md) | [H7123](H7123/UART.md) | Separate purifier component; 15 custom levels, presets, base Auto, PM2.5, Air Quality, timer, filter/coefficient controls | High Efficiency/eco policy and exact wear-to-percent formula not cloned |
 | [H7126](H7126/README.md) | [H7126](H7126/UART.md) | Separate mini-purifier component; Sleep/Low/High and filter/display controls | Custom scheduling remains YAML-level; no verified countdown readback |
 | [H7131](H7131/README.md) / [H7134](H7134/README.md) | [H7131](H7131/UART.md) / [H7134](H7134/UART.md) | Shared `govee_heater` with explicit per-model mapping/capability validation | Model-specific fault/temperature behavior; host tests are not safety certification |
-| [H7162](H7162/README.md) | [H7162](H7162/UART.md) | Diffuser; hub/platform UART driver plus native addressable SPI LED light; serial installation, Wi-Fi and MCU replies verified | Physical mist/LED/panel tests and shutdown-delay units pending |
+| [H7162](H7162/README.md) | [H7162](H7162/UART.md) | Diffuser with mist, lid and water controls and a 25-pixel GRB light | No shutdown timer entity |
 
 ## Bench firmware dumps and serial flashing
 

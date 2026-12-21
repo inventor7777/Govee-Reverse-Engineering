@@ -20,13 +20,34 @@ This is the consolidated record of **every entry in the extracted main command r
 - **Unknown**: registered handler found; purpose not established.
 - All command bytes and addresses are hexadecimal. Percentages and counts are decimal unless prefixed `0x`. Handler addresses refer to the primary flash image.
 - Firmware SHA256: `403d3613344f38d9f83c49063a222593e4328804df1e5984b6d8efc005c40cdf`.
-- Sources: [analysis](freqchip/CONTROLLER-ANALYSIS.txt), [inventory](private/freqchip/controller-inventory.json), [decompiled handlers](private/freqchip/ghidra/functions), and stock captures in the parent directory.
+- Sources: [inventory](private/freqchip/controller-inventory.json), [decompiled handlers](private/freqchip/ghidra/functions), and stock captures in the parent directory.
+
+## Controller trace and captures
+
+The 1 MiB backup is `private/freqchip/h60b0-fr8018hd-full-backup-20261102.bin`.
+The primary image spans flash offsets `0x00000–0x68FFF`. The second image
+starts at `0x69000`. Both use a virtual flash base of `0x01000000` and
+RAM base of `0x20000000`. The command tables use the primary image.
+See the [offline tools](freqchip/README.txt) for the Ghidra import and inventory.
+
+Board record `01049954`, selected by `01013F18`, assigns ring slots 0–7 to
+RGBIC channel 0, projector slot 8 to RGBIC channel 1 and the CCT downlight
+to channel 2. `01014100` returns projector slot 8, `01014134` returns ring
+count 8 and `01013FA0` returns nine RGBIC slots in total.
+
+Capture `h60b0-20261102-164318.bin` records controller-to-Wi-Fi traffic:
+four C1 reports and four 63 replies. The preceding capture at 16:30:20
+did not decode. For recipe uploads, capture the Wi-Fi-to-controller line.
 
 ## Framing
 
 Outer UART frame: `55 01 LEN_LE32 CMD PAYLOAD SUM8`, at 115200 8N1. `SUM8` is the sum of preceding bytes modulo 256. Inner commands are padded to 19 bytes, then append their XOR as byte 20.
 
 For `A3` rows below, the second byte denotes the **first reassembled logical payload byte**, not the fragment sequence byte. See fragmentation below.
+
+The parser at `010051D8` abandons incomplete payloads after roughly two seconds.
+`01007758` splits outer83 payloads into 20-byte blocks. `010064EA` checks
+inner XOR and reassembles A3.
 
 ## Outer commands and responses
 
@@ -161,7 +182,13 @@ Ring occupies slots/bits 0–7; projector slot/bit 8. Downlight has its own CCT 
 
 For ordinary Combination tracks, body is `SUBMODE SPEED COUNT RGB…`; first track additionally ends with motor direction and speed. First track maps to projector, second to ring. Twilight (`08`) has a different two-palette layout.
 
-Sea capture: projector Gradual, speed 89, green/blue/cyan, motor direction 1 and speed 15; ring Colorful, speed 100, same palette. Separate activation tag is 98 (`62 00`). `58` is the upload family, **not** effect ID 88.
+Sea uses Gradual on the projector (speed 89, motor direction 1, motor
+speed 15) and Colorful on the ring (speed 100), both with green/blue/cyan.
+Both tracks use submode 0. Combination renderer `0101FDF8` selects the
+track using channel XOR 1. Motor directions 1 and 2 map to hardware values
+0 and 1. Direction 3 alternates every five seconds. Activation
+`33 05 0A 62 00` sets the separate LE16 tag 98. The upload begins with
+family byte `58`.
 
 ## Registered effect IDs
 
@@ -651,7 +678,7 @@ The CLI emits a JSON bundle with decoded fields, logical bytes, full UART frame,
 and a LAN `ptReal` message. It does not send anything. [Usage](freqchip/README.txt).
 
 Verified on the stock lamp:Earth layer0 RGB `005FFF` -> `FF0000`, no other recipe
-bytes changed. Sent through LAN at192.168.50.224; full edited UART frame appeared
+bytes changed. Sent over the stock LAN API; full edited UART frame appeared
 exactly on the Wi-Fi->controller tap. Eight seconds later original Earth was
 sent and also matched exactly. Owner confirmed visible red -> blue, flawlessly.
 No adapter TX connection was needed. No controller ACK was captured on that
@@ -1105,3 +1132,42 @@ Queue24 frames/8192 bytes, minimum50 ms TX spacing; valid C1 freshness30 s by de
 Recipe fragments and activation queued together. Status changes from an external
 recipe invalidate retained partial-edit state; same-ID external edits cannot
 reliably be detected. DreamView and Freqchip flashing are not implemented.
+
+## FR8018HD download UART
+
+Source: official FR801xH SDK downloader, statically extracted/disassembled.
+https://github.com/qdfreqchip/FR801xH-SDK/blob/master/tools/FR8010H_Download_Tool.exe
+EXE SHA256: 84539d5ef0cd62377b4c03bd84ccedf1558580dcef9c50f5a80df937fd9cdda8
+Vendor executable/code was NOT executed. Python 2.7 bytecode was disassembled
+using xdis; extracted uart/app listings retained here for verification.
+
+FR8018HD has 8 Mbit / 1 MiB flash per Freqchip datasheet V1.2:
+https://taoic.oss-cn-hangzhou.aliyuncs.com/10914/product/szshxw_1699407123000.pdf
+Older vendor GUI's export loop stops at 512 KiB; reader uses this part's 1 MiB.
+
+The controller header emits 'freqchip' at power-on. Adapter TX must reach controller
+RX; adapter RX receives controller TX; common GND. Lamp powered normally.
+Keep adapter VCC disconnected when normal supply is used.
+The FR8018HD handshake uses exactly eight bytes, `FR801HOK`.
+Reply immediately to each 'freqchip' banner; byte-by-byte detection succeeded
+on this lamp after a chunk-buffered probe failed. Do not assume timing is the
+only possible cause of a missing response on other hardware.
+
+Verified live: handshake returns b'ok'; storage query identifies flash;
+read-enable followed by flash read returns structured firmware header data.
+Direct read before enabling was not acknowledged.
+
+Protocol: header struct.pack('<BIH', opcode, flash_offset, length).
+Storage request: 00 00 00 00 00 00 00. ACK opcode 01 followed by storage data.
+Vendor storage reader consumes 4 bytes after ACK, first byte 01 means flash.
+Read-enable: 06 00 00 00 00 05 00 + ASCII 'MAGIC'. ACK 07 + 6 bytes.
+Flash read: opcode 08, raw flash offset, length <=256.
+Read reply: opcode09 + exact echoed address/length (6 bytes) + data.
+No wire checksum in these read packets: reader compares two reads per chunk.
+
+The vendor export path uses read-enable then ordinary reads; no flash program,
+erase, or protection-setting command is part of that path. Our reader likewise
+sends only handshake, storage query, read-enable, and read requests.
+Official initial connection additionally writes byte03 to register0x50000004;
+we omitted it and flash reads work. Purpose of that register write unverified.
+The helper has NO erase, program, execute, baud-change, or MMIO-write operation.

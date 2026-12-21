@@ -5,7 +5,7 @@ No application commands have been sent to this lamp during this analysis.
 New traces use the secondary Freqchip application **1.00.14**, mapped at
 `0x01000000` from raw flash offset `0x69000`. Addresses explicitly marked
 primary in the core reference below are historical evidence, retained for
-provenance; use the active handler column in [COMMANDS.md](freqchip/COMMANDS.md).
+provenance; use the active handler column in [the controller registries](#controller-registries).
 Realtek addresses use its FW1 map; its running slot has not been proven.
 Generated decompilation, assembly evidence, inventories and projects stay private.
 
@@ -24,7 +24,7 @@ base `01000000`. Both have an H6022 board record and the same segment/position
 counts. Realtek's saved BLE version is **1.00.14**, matching the secondary
 Freqchip C0 info string (`01041AB6`, secondary mapping); the primary reports
 1.00.10 (`01040176`). This identifies the last observed controller version,
-but a fresh version reply is still needed to confirm the running image.
+and the installed ESPHome lamp also reported controller firmware 1.00.14.
 Bootloader slot-selection semantics have not been established. Header word at +18 is
 0 in primary and 1 in secondary; its selection semantics remain untraced.
 The secondary adds `33 05 20` breathing-training control and A3 family `70`
@@ -48,8 +48,7 @@ separate in notes; do not assume a download pad is the Wi-Fi control bus.
 Both Realtek builds independently initialize **PA14 TX / PA13 RX, 115200 8N1**
 (FW1 `9B03162C`, FW2 `9B044B14`). The expected cross-connection is Realtek
 PA14 to Freqchip PA4, and Freqchip PA5 to Realtek PA13. Physical continuity
-remains unchecked. See the [Realtek analysis](realtek/README.md) for both sides
-of the transport, saved version evidence, initialization and ACK handling.
+remains unchecked. See the [Realtek image analysis](realtek/README.md) for saved version evidence.
 
 References: [vendor UART header](https://github.com/qdfreqchip/FR801xH-SDK/blob/master/components/driver/include/driver_uart.h),
 [FR801xH datasheet](https://datasheet.lcsc.com/datasheet/pdf/a504dd90d3bf05f8f2114f6fd65fb370.pdf?productCode=C2688843).
@@ -90,6 +89,12 @@ into an H6022 driver without evidence of an additional supported path.
 `0100AD18` emits C1 full state, C2 `[origin_flag, brightness]`, or C3
 `[origin_flag, R, G, B, K_H, K_L]`. Flag semantics are not fully named.
 
+The Realtek's frame builder is `9B02AABC`. Its parser caps payloads at
+1024 bytes. During initialization, `9B026210` requests controller identity
+and sends Wi-Fi identity using builder `9B028DD8`. The A8 builder sends
+36 zero-padded bytes, with two eight-byte hardware/software version strings
+and six MAC bytes. The Freqchip copies the first 22 bytes.
+
 The Realtek calls this flag `report_flag`. Its C1 parser (`9B029A18`) names
 bytes 4/5 BE16 `pactType` and byte 6 `pactCode`; these names do not establish
 their complete meanings. Its frame parser (`9B029C30`) consumes C0/C1/C2/C3
@@ -99,7 +104,9 @@ pass-through replies and clear the outer83 wait flag; inspect the inner reply
 and state rather than treating transport completion as successful execution.
 
 The Realtek's cloud path base64-decodes inner records and forwards them without
-a segment-index conversion. Its generic outer99 multipart sender has no matching
+a segment-index conversion. `9B02B3AC` queues outer83 and `9B02B60C` sends
+it immediately. Wait-flag helpers are `9B02AD94` and `9B02A900`. The
+Realtek's incoming CA handler requests time. Its generic 400-byte outer99 multipart sender has no matching
 entry in either H6022 controller outer registry; it is not a verified upload API.
 
 ## Inner commands and acknowledgements
@@ -487,7 +494,7 @@ except energy2d's validator, which only checks structure size. Enforce≤10 on
 the host for all engines. Their flag validators mostly log rather than reject
 unknown enums, so do not invent tighter enum ranges without renderer evidence.
 The registry points to **an operations table** `[init, parameter_check, render]`,
-not a direct render callback; [COMMANDS.md](freqchip/COMMANDS.md) lists all20.
+not a direct render callback; [the music operations table](#music-operations-tables) lists all 20.
 
 ### Advanced music (A342)
 
@@ -815,3 +822,178 @@ one status query, one global RGB/CCT change, then scene/music and night settings
 Use a passive capture of those changes and a restoration command. Extensive
 scene-by-scene app captures are unnecessary for the statically established core;
 geometry, active version, app labels and optical behavior still need evidence.
+
+## Controller registries
+
+The [inventory script](freqchip/analyze_controller.py) extracts the firmware
+names, IDs and handlers from the secondary image (1.00.14). See the command
+descriptions above for behavior and partially mapped fields.
+
+### Main dispatch
+
+| Family / command | Active handler |
+|---|---|
+| 33 01 | 0100A1C0 |
+| 33 04 | 0100A160 |
+| 33 05 | 01009BA4 |
+| 33 09 | 01009B30 |
+| 33 0E | 0100872E |
+| 33 0F | 01008736 |
+| 33 11 | 01009A54 |
+| 33 12 | 0100991C |
+| 33 23 | 0100982C |
+| 33 36 | 010097DC |
+| 33 30 | 01009776 |
+| 33 76 | 010096D4 |
+| 33 A3 | 0100966C |
+| 33 EE | 01008704 |
+| 33 FF | 01009634 |
+| 33 41 | 010095F6 |
+| AA 00 | 01008732 |
+| AA 01 | 010086B4 |
+| AA 04 | 010095C4 |
+| AA 05 | 01008684 |
+| AA 06 | 01009588 |
+| AA 07 | 010094C8 |
+| AA 0E | 01008760 |
+| AA 0F | 01008652 |
+| AA 11 | 010085D0 |
+| AA 12 | 01008538 |
+| AA 14 | 01009494 |
+| AA 20 | 01009462 |
+| AA 21 | 01009430 |
+| AA 23 | 0100848A |
+| AA 30 | 01008422 |
+| AA 40 | 010088D0 |
+| AA A3 | 010083EA |
+| AA A5 | 01008366 |
+| AA AB | 010093D4 |
+| AA EF | 01009390 |
+| AA FF | 010092D4 |
+| AA 41 | 01008330 |
+| A1 11 | 0100914C |
+| A3 01 | 010090FC |
+| A3 02 | 010090FC |
+| A3 03 | 01008F4C |
+| A3 04 | 01008DC0 |
+| A3 08 | 01008D6C |
+| A3 41 | 01008C7C |
+| A3 42 | 01008908 |
+| A3 58 | 01008828 |
+| A3 70 | 0100814C |
+
+### Legacy/native scene entries
+
+Names below are active-image registry labels. Registry presence does not prove
+that every ID is selected by the same wire command; see the command descriptions above.
+
+| ID (hex) | Firmware name |
+|---|---|
+| 63 | whitelight |
+| 27 | get_up |
+| 26 | nightlight |
+| 25 | illum |
+| 24 | work |
+| 23 | read |
+| 22 | relax |
+| 16 | rainbow |
+| 15 | chase |
+| 10 | energetic |
+| 0F | snowflake |
+| 0A | breath |
+| 09 | candle |
+| 08 | blink |
+| 07 | romance |
+| 05 | appointment |
+| 04 | movie |
+| 01 | sunset |
+| 00 | sunrise |
+| 03 | gradual |
+| 2F | scene_starry_sky |
+| 2E | scene_waves |
+| 2D | scene_cheerful |
+| 2C | scene_forest |
+| 2B | scene_sea |
+| 2A | scene_rainbow |
+| 29 | scene_snow |
+| 28 | scene_fire |
+
+### DIY engines
+
+Names below are active-image registry labels. Registry presence does not prove
+that every ID is selected by the same wire command; see the command descriptions above.
+
+| ID (hex) | Firmware name |
+|---|---|
+| 0A | chase |
+| 08 | streaming |
+| 03 | marquee |
+| 02 | blink |
+| 01 | jump |
+| 00 | gradual |
+| 05 | breath |
+| 53 | shimmer |
+| 52 | decorated |
+| 0E | mew |
+| 09 | rianbow |
+| 0F | flame |
+
+### Music engines
+
+Names below are active-image registry labels. Registry presence does not prove
+that every ID is selected by the same wire command; see the command descriptions above.
+
+| ID (hex) | Firmware name |
+|---|---|
+| FF | ab_music |
+| 37 | dayandnight |
+| 35 | accumulate |
+| 34 | paino_keys_common |
+| 29 | dynamism |
+| 32 | separate |
+| 31 | bright |
+| 30 | bloom |
+| 06 | scroll |
+| 04 | spectrum |
+| 05 | energy |
+| 03 | rhythm |
+| 65 | meteor2d |
+| 64 | ribbon2d |
+| 33 | hopping2d |
+| 55 | brush2d |
+| 63 | separate2d |
+| 54 | spectrum2d |
+| 39 | energy2d |
+| 38 | rhythm2d |
+
+### Music operations tables
+
+The fourth registry word points to three operations, **init / parameter check /
+render**, rather than directly to an effect callback. This corrects the earlier
+inventory field named `callback`; the analyzer now emits `ops_table` and
+`operations`. All20 parameter-check functions were examined for palette counts,
+structure sizes and labeled options. Lighting algorithms remain in the stock
+controller and do not need to be reimplemented by ESPHome.
+
+| ID | Name | Init | Check | Render |
+|---|---|---|---|---|
+| FF | ab_music | 01016178 | 01015DC0 | 01016CA0 |
+| 37 | dayandnight | 01021094 | 01020B3C | 01022378 |
+| 35 | accumulate | 01020B78 | 01020BC0 | 01021444 |
+| 34 | paino_keys_common | 01020BFC | 01020C44 | 01021858 |
+| 29 | dynamism | 01020C80 | 01020CC8 | 01021BB8 |
+| 32 | separate | 01020D04 | 01020D4C | 01021130 |
+| 31 | bright | 01020D88 | 01020DD0 | 01022174 |
+| 30 | bloom | 01020E0C | 01020E54 | 010208FC |
+| 06 | scroll | 01020E90 | 01020ED8 | 010206E8 |
+| 04 | spectrum | 01020F14 | 01020F5C | 01020444 |
+| 05 | energy | 01020F98 | 01020FE0 | 01020274 |
+| 03 | rhythm | 0102100C | 01021058 | 01021F74 |
+| 65 | meteor2d | 01026E60 | 01026A04 | 0102653A |
+| 64 | ribbon2d | 01026A74 | 01026940 | 0102729C |
+| 33 | hopping2d | 01026AB0 | 01026AEC | 01027E18 |
+| 55 | brush2d | 01026B5C | 01026B98 | 01026F46 |
+| 63 | separate2d | 01026C08 | 010268A8 | 0102756A |
+| 54 | spectrum2d | 01026C44 | 01026C8C | 01027924 |
+| 39 | energy2d | 01026CFC | 01026D44 | 010277A0 |
+| 38 | rhythm2d | 01026DA4 | 01026DF0 | 01027C58 |

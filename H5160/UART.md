@@ -4,7 +4,7 @@ Updated 2026-11-03 from this unit's ROM console/download captures and offline
 stock application trace. Pin names refer to the SoC, not PCB header labels.
 
 The mapped relays, LEDs and buttons use native GPIOs; see the
-[pin map and code evidence](README.md#stock-peripheral-mapping). There is no
+[GPIO assignments](README.md#gpio-assignments). There is no
 mapped inter-board appliance UART protocol, relay command frame, or peripheral
 status payload. Other Govee models' UART commands do not apply to this console.
 
@@ -26,9 +26,7 @@ second returned `ping`, followed by a successful ltchiptool ping and chip-ID
 read. The banner occurs before UART and shell initialization finish, so it is
 not sufficient proof of a working downloader. This successful attempt does not
 isolate why earlier handoffs stalled. The guarded script and session evidence
-are linked from the [serial-access notes](README.md#serial-access-and-preservation).
-The general serial workflow and preserved evidence are in
-[README.md](README.md#serial-access-and-preservation).
+are listed under [backup and installation](README.md#backup-and-installation).
 
 The stock runtime console command set has not been exhaustively traced.
 Firmware strings and SDK UART routines alone do not establish another connected

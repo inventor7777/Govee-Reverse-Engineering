@@ -24,7 +24,16 @@ been saved. Add network and service configuration in your own device YAML.
 | GPIO10 | Addressable ring data |
 | GPIO20 / GPIO21 | UART RX / TX |
 
-Use **115200 baud** for serial inspection and installation.
+## Backup and installation
+
+Use **115200 baud** over the RX/TX pads. The published H601F conversion holds
+pad A0 low at startup to enter the serial bootloader. Save a full 4 MiB backup
+from the unit before installing ESPHome. Later updates can use native ESPHome
+OTA if it is included in the installed firmware.
+
+See the [H601F conversion](https://github.com/mathewspete/wled-h601f-sm18635e)
+for the board procedure and the [lighting trace](docs/DEVELOPMENT.md#lighting-trace)
+for the stock output implementation.
 
 ## Main-light channels
 

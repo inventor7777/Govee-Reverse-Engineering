@@ -1,7 +1,6 @@
 # H6022 FR8018HD analysis
 
-Start with [the protocol specification](../UART.md) and
-[extracted command/effect registries](COMMANDS.md).
+See the [protocol reference and extracted registries](../UART.md#controller-registries).
 
 `codec.py` generates basic control frames and parses status entirely offline.
 `extended.py` adds A3 fragmentation/reassembly, the cylinder index transform,
@@ -9,8 +8,7 @@ night settings, threshold calculation and outer4A activation decoding.
 `scenes.py` decodes A302 area records, brightness envelopes, palettes, motion
 descriptors, compositing priority and joint/scheduling fields. It checks record
 boundaries and preserves unknown bits; it does not simulate the optical output.
-It opens no serial ports and sends no device commands. All generated controls
-are static-analysis candidates until their application UART behavior is tested.
+These helpers run offline.
 
 From the Govee repository root:
 
@@ -72,9 +70,3 @@ or0x69000. Use the matching primary/secondary seed list. The exporter retains it
 historical class name but operates on the currently loaded H6022 program.
 `H6022Audit.java OUTPUT.c TARGETS.txt` exports selected commands plus immediate
 callees and callers, using a saved project with `-process ... -noanalysis`.
-
-The subsequent [ESPHome component](/Volumes/config/esphome/Components/govee/h6022_table_lamp/README.md)
-uses this protocol research. It was serial-installed on 2026-12-15, with
-controller communication and firmware/hardware feedback verified. The stock
-Freqchip firmware was not changed. See the [model README](../README.md) for
-installation evidence and the protocol specification for remaining field limits.

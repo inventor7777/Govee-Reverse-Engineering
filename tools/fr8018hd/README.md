@@ -2,7 +2,7 @@
 
 Shared, model-independent reader for the **Freqchip FR8018HD, 1 MiB flash**.
 Protocol traced from the official FR801xH SDK downloader; see the
-[original protocol research](../../H60B0/freqchip/README.txt).
+[original protocol research](../../H60B0/UART.md#fr8018hd-download-uart).
 The handshake/storage reply does not uniquely identify the silicon: confirm
 the chip marking before using this fixed-size reader. Other FR801xH parts
 are not covered by this tool.
