@@ -113,8 +113,17 @@ The generic source is `/Volumes/config/esphome/Components/sunmoon_sm18635e/`.
 It exposes standard float outputs, without model profiles or fixed pins.
 The native `rgbww` light owns restoration, transitions, effects and LightState.
 An independent `esp32_rmt_led_strip` light owns the ring; both use the same native
-power_supply ID. The chip driver uses ESP-IDF RMT instead of the stock dual-SPI
-transport, reproducing the SM18635E frame structure and pulse proportions.
+power_supply ID. The chip driver uses a dedicated ESP-IDF SPI DMA bus for the
+main light, with MOSI on GPIO1 and no clock or chip-select pin. It requests the
+stock 3,030,000 Hz clock and reproduces the frame structure and pulse proportions.
+Reset LOW is included in the DMA buffer and lasts at least 300 us.
+
+SPI DMA replaces the initial RMT copy-encoder transport after the owner reported
+random center-white flashes across about 16 converted lamps, with stable rings,
+no restarts and no logged errors. Enabling cache-safe RMT interrupts did not
+resolve the report. Sending the entire main frame through DMA removes the RMT
+refill deadline; the packet contents, calibration, 20 ms refresh and ring driver
+are unchanged. Whether this resolves the optical fault needs a lamp test.
 
 The model example is `../govee-h601f.yaml`. Its RGB outputs mirror both chip
 records, and its white outputs pair W/Y on each chip. Generic eight-bit sum limits
@@ -131,17 +140,18 @@ the user-facing README.
 
 ## Component verification
 
-- Full host suite passes under ASan/UBSan: raw protocol decoding, pulse timing,
+- Full host suite passes under ASan/UBSan: raw protocol and SPI waveform decoding, timing,
   multiple chip/channel mappings, asynchronous TX immutability, startup/wake,
   blackout/idle, shutdown, clock wraparound, and resource failures.
-- Eight real ESPHome schema test cases cover native light restore options,
+- Ten real ESPHome schema test cases cover native light restore options,
   chain lengths, channel conflicts, current gains, pins, calibration/limits and
-  RMT resource exhaustion.
+  SPI resource conflicts and coexistence with a native RMT ring.
 - ESPHome MCP target `sm18635e-component-test.yaml` validates and compiles with
-  ESPHome 2026.12.1 and ESP-IDF 6.1.1. Final calibrated build job
-  `431d3e1384df` succeeded. A separate generic single-chip ESP32-S3 build
-  on GPIO17 also passed (`47b9e280c273`). Detailed job results are saved in
-  `../private/analysis/component-build-results.json`. It uses dummy network credentials and was not installed.
+  ESPHome 2026.12.2 and ESP-IDF 6.1.1. SPI DMA calibrated C3 build job
+  `46e450f5800b` succeeded. A separate generic single-chip ESP32-S3 build
+  on GPIO17 also passed (`317f60225fd8`). Detailed job results are saved in
+  `../private/analysis/spi-dma-build-results.json`. The C3 target uses dummy
+  network credentials; neither build was installed.
 - The original backup remains byte-for-byte unchanged. No live device was
   contacted and no firmware was uploaded.
 
